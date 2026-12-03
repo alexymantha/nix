@@ -17,6 +17,28 @@
     then "/usr/bin/ssh -i ${gitKey} -o IdentitiesOnly=yes -o IdentityAgent=none -o UseKeychain=yes"
     else "SSH_ASKPASS=${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass SSH_ASKPASS_REQUIRE=prefer ssh -i ${gitKey} -o IdentitiesOnly=yes -o IdentityAgent=$XDG_RUNTIME_DIR/ssh-agent-git.sock -o AddKeysToAgent=yes";
 
+  # Commit signing goes through an agent so the passphrase is never typed.
+  # macOS: Apple's launchd ssh-agent (SSH_AUTH_SOCK in the shell points at the
+  # YubiKey agent instead) loads the key with the passphrase from the Keychain.
+  # Linux: the same git agent as above, with ksshaskpass/KWallet.
+  gitSigningProgram = pkgs.writeShellScript "git-ssh-sign" (
+    if pkgs.stdenv.isDarwin
+    then ''
+      SSH_AUTH_SOCK="$(/bin/launchctl getenv SSH_AUTH_SOCK)"
+      export SSH_AUTH_SOCK
+      /usr/bin/ssh-add -q --apple-use-keychain ${gitKey} </dev/null >&2
+      exec /usr/bin/ssh-keygen "$@"
+    ''
+    else ''
+      export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent-git.sock"
+      if ! ${pkgs.openssh}/bin/ssh-add -T ${gitKey}.pub 2>/dev/null; then
+        SSH_ASKPASS=${pkgs.kdePackages.ksshaskpass}/bin/ksshaskpass SSH_ASKPASS_REQUIRE=force \
+          ${pkgs.openssh}/bin/ssh-add -q ${gitKey} </dev/null >&2
+      fi
+      exec ${pkgs.openssh}/bin/ssh-keygen "$@"
+    ''
+  );
+
   # Standalone libsecret credential helper, extracted from a git build with
   # withLibsecret enabled. Only this single binary is installed (not the
   # whole git derivation) so it doesn't collide with programs.git's own git
@@ -35,14 +57,18 @@ in {
       user = {
         name = "Alexy Mantha";
         email = "alexy@mantha.dev";
+        signingkey = "${gitKey}.pub";
       };
       commit = {
-        gpgsign = false;
+        gpgsign = true;
         template = "${config.home.homeDirectory}/.gitmessage";
       };
+      tag.gpgsign = true;
       core.sshCommand = gitSshCommand;
-      user.signingkey = "${gitKey}.pub";
-      gpg.format = "ssh";
+      gpg = {
+        format = "ssh";
+        ssh.program = "${gitSigningProgram}";
+      };
       push = {
         autoSetupRemote = true;
       };

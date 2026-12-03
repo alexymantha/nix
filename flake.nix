@@ -35,7 +35,7 @@
     # fixed-output hash computed against bun/nixpkgs versions pinned by
     # *their* flake.lock, so following a different nixpkgs changes the
     # bun version used for `bun install` and breaks that hash.
-    opencode.url = "github:anomalyco/opencode/v2.0.22";
+    opencode.url = "github:anomalyco/opencode/v2.2.4";
   };
 
   outputs = {
