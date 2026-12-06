@@ -115,6 +115,9 @@
 
   systemd.network = {
     enable = true;
+    # Otherwise networkd drops NetBird's routing policy rule whenever it
+    # reconfigures a link (e.g. on resume), breaking NetBird network routes.
+    config.networkConfig.ManageForeignRoutingPolicyRules = false;
     netdevs."20-management" = {
       netdevConfig = {
         Kind = "vlan";
@@ -194,7 +197,10 @@
     pkgs.sbctl
   ];
 
-  services.netbird.enable = true;
+  services.netbird = {
+    enable = true;
+    package = pkgs.unstable.netbird;
+  };
   services.openssh = {
     enable = true;
     settings = {
